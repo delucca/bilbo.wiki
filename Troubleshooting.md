@@ -1,274 +1,261 @@
 # Troubleshooting
 
-This page helps you when bilbo prints a message you do not expect. Find the
-message or the symptom, read the cause, apply the fix. The messages are shown as
-a pipe or an agent sees them, with the `bilbo: ` prefix; on a person's terminal
-the line starts with a mark instead, such as `■`, `▲` or `○`, and says the same.
+This page helps you when bilbo prints a message you do not expect. Find the message or the symptom, read the cause, do the fix.
+
+A diagnostic is shown here as a pipe or an agent sees it, with `bilbo: ` in front. On a person's terminal the line starts with a mark instead and says the same ([At a terminal](Commands#at-a-terminal)).
 
 ## Setup
 
-### A setup line says `failed`
+### A row says failed
 
-Setup prints one line per step and a failed step does not stop the ones after
-it, so read every line. The exit code is 1 when any step failed. Rerun `bilbo
-setup` after the fix: with the same inputs, steps that worked are `kept`.
-
-### `timer failed`, naming a variable, `--embedder-token-file` and `--no-timer`
-
-Cause: the key comes from an environment variable (`embedder.token_env`). The
-timer does not inherit your shell's environment, so it cannot read it. Setup
-leaves the timer files as they were.
-
-Fix: keep the key in a file, with `--embedder-token-file <path>` or by pasting
-it in the wizard. Or skip the timer with `--no-timer` and run `bilbo index`
-yourself. See [Keep the key](Search-by-meaning-with-an-embedder#keep-the-key).
-
-### `watch failed: launchctl not found on PATH`
-
-Cause: setup installs the watcher through `launchctl` (macOS) or `systemctl`
-(Linux) and could not find the tool on `PATH`. The same message shape appears on
-the `timer` line.
-
-Fix: put the tool on `PATH` and rerun setup. See [Run the watch
-service](Set-up-bilbo#watch-service).
-
-### `claude` or `codex` says `skipped: not found`
-
-Cause: setup found no `claude` or `codex` executable on `PATH`.
-
-Fix: install the tool, or pass `--claude <path>` or `--codex <path>`. To skip
-the plugin on purpose, use `--no-plugin`.
-
-### `claude` or `codex` says `failed`, naming a source
-
-Cause: setup could not install the plugin from its source.
-
-Fix: the hint names `--plugin-source`; pass a folder or `owner/repo#ref` there.
-
-### `hook failed: codex reports trust status '<status>' for a bilbo hook`
-
-Cause: Codex lists a bilbo hook with a status other than `untrusted`,
-`modified`, `trusted` or `managed`. Setup writes no trust in that case.
-
-Fix: read Codex's message in the line and resolve the status in Codex, then
-rerun setup.
-
-### `hook updated: trusted in Codex` after an upgrade
-
-Not a problem. A release that changes the hook changes Codex's hash, and the
-next setup trusts it again.
-
-### Setup fails before it downloads the local embedder
-
-Cause: `llama-server` is missing, or something already answers on the port (8737
-by default).
-
-Fix: put `llama-server` on `PATH` or pass `--llama-server <path>`; where to get
-it is under [Run the local
-embedder](Search-by-meaning-with-an-embedder#run-the-local-embedder). For a taken port, pass
-`--embedder-port <n>`, 1024 to 65535. See [Run the local
-embedder](Search-by-meaning-with-an-embedder#run-the-local-embedder).
-
-### Read the service logs
-
-The index timer writes `index.log` and the watch service `watch.log`, both under
-bilbo's state folder (`~/.local/state/bilbo`); the local embedder's server
-writes `embedder.log` there too. Each line of the first two starts with the
-time:
+A step that failed prints a row like this one, from a `notes` step:
 
 ```text
-2026-10-07T01:02:03-03:00 bilbo: watching /Users/a/.local/share/bilbo/notes
+notes	failed	cannot make /home/me/locked/notes: permission denied
 ```
 
-A relay under the NixOS module logs to the journal, which has its own times:
-`journalctl -u bilbo-relay`.
+Cause: a step that fails part way puts nothing back, and its row names what failed. Standard error names the step too, as in the reference's own example, `1 step failed: codex; bilbo setup tries it again`. At a person's terminal setup says it there only when standard output is not the terminal, where the tally says it. Setup exits 1.
 
-### The server step fails and names `embedder.log`
+Fix: mend what the row names, then run `bilbo setup` again. The next `bilbo setup` looks and goes on from what it finds. [The steps](Commands#the-steps) says what each step sees to.
 
-Cause: the local embedder's server did not report ready within 120 seconds.
+### A copy of the plugin cannot be written or deleted
 
-Fix: read `embedder.log` under bilbo's state folder.
+A tool's row says `failed` with a sentence like the first one below, and `bilbo setup --remove` prints a warning like the second or the third on standard error:
 
-### A flag exits 2 and names `--embedder-port` and `--embedder-local`
+```text
+claude	failed	cannot write /home/me/.local/state/bilbo/plugin/claude/6c296ac01b6fcd16: permission denied
+bilbo: cannot delete /home/me/.local/state/bilbo/plugin/codex: it is not a folder
+bilbo: /home/me/.local/state/bilbo/plugin is not a private folder of this user
+```
 
-Cause: `--embedder-port` and `--llama-server` apply only with
-`--embedder-local`, and `--embedder-local` cannot go with `--embedder-url`,
-`--embedder-model`, `--embedder-token-env` or `--embedder-token-file`.
+Cause: setup writes the plugin it carries for each tool under `plugin/<tool>` in the state folder. It refuses a `plugin` or a `plugin/<tool>` that is a link, is not a folder, or is not private to this user, and it writes and deletes nothing through one. A failed write fails that tool's row alone. Setup deletes no copy. Only `bilbo setup --remove` does, and its failed delete is a warning that changes no row and no exit code.
 
-Fix: drop the conflicting flag. See [Options](Set-up-bilbo#options).
+Fix: make the folder in the sentence a real folder of mode 0700 that this user owns, or move what is there away, then run `bilbo setup` again. [The steps](Commands#the-steps) says when a copy is written and deleted.
 
-### `config kept: managed elsewhere (<target>)`
+### A tool is skipped or not found
 
-Cause: the config is a symbolic link, or its folder is not writable, as with the
-home-manager module. Setup treats it as managed elsewhere and leaves it alone;
-embedder flags against it are a usage error.
+Cause: a tool whose program is not on `PATH` is `skipped` while its key is at the default, and `failed` when you named the program. A tool you switched off with `setup.<tool>.enabled = false` is `skipped` too.
 
-Fix: change the setting where the config comes from. See
-[Install](Install#install-with-home-manager).
+Fix: name the program with `--claude`, `--codex` or `--agy`, or leave the tool out. [The steps](Commands#the-steps) has the rule.
+
+### Setup skipped a folder
+
+Setup says `Setup skipped ~/Documents/vault.`
+
+Cause: on macOS a timer's run is kept out of `~/Documents`, `~/Desktop`, `~/Downloads`, iCloud Drive and `/Volumes`, so setup does not list a folder there.
+
+Fix: move the folder, or give bilbo access in System Settings and follow it by hand ([Choose what bilbo keeps](Choose-what-bilbo-keeps#follow-a-folder)).
+
+### A folder belongs to bilbo 0.20
+
+bilbo says `<root>/notes belongs to bilbo 0.20; set BILBO_HOME or paths.root to another folder`.
+
+Cause: the store root holds the `notes/` or `library/` folder of bilbo 0.20, and this bilbo refuses such a root.
+
+Fix: leave `paths.root` at its default, or set it to a folder that holds neither `notes/` nor `library/`. A `BILBO_HOME` left from 0.20 sets the root over the config file, so unset it or point it at such a folder. [Coming from 0.20](Install#coming-from-020) has the other changes.
+
+### The terminal is odd after setup was killed
+
+Cause: a setup killed from outside while a question is open can leave the terminal changed. In zsh Ctrl-C does nothing, and long lines stop wrapping.
+
+Fix: run `reset`. [The screens](Commands#the-screens) says what setup does with the terminal.
+
+### A timer runs and nothing is kept
+
+Cause: a unit carries `HOME`, `BILBO_CONFIG`, `XDG_CONFIG_HOME`, `BILBO_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME` and `XDG_CACHE_HOME`, each as setup's own environment had it, and a `PATH`, and no other variable. A unit that still points at the store or the config of the shell setup ran in can be the cause. On macOS it also cannot read the folders of the entry above.
+
+Fix: read `refresh.log` and `derive.log` in the folder `setup.timer.logs` names, by default the folder `timer` of the state folder. [The timers](Commands#the-timers) says what a unit holds.
+
+## Keeping
+
+### A follow is skipped at every refresh
+
+A refresh prints one line for a default follow whose folder is not on the machine:
+
+```console
+$ bilbo refresh
+bilbo: skipped /home/me/.codex/sessions: no such file or folder
+bilbo: skipped /home/me/.gemini/antigravity-cli/brain: no such file or folder
+new 1, appended 0, new generation 0, unchanged 0, refused 0
+records 4, raw bytes 2687, stored bytes 1103
+```
+
+Cause: "A default follow whose path is not on the machine gets that line at each pass, until a `follow` list in the config file leaves it out."
+
+Fix: none is needed. To silence it, declare the follows you want in the config file: a file that declares one follow drops the default follows ([Configuration](Configuration#keys)).
+
+### Several kinds claim files
+
+bilbo says `follow <path>: several kinds claim files under <resolved path>: markdown and session; choose one with --kind`.
+
+Cause: a follow with no `kind` reaches a folder where two kinds claim files, such as a folder of AGY conversations with a `.md` file in it.
+
+Fix: set `kind` on that follow in the config file. `--kind` is for a run with a target. [Detection](Commands#detection) has the rule.
+
+### Nothing to keep
+
+When you run `bilbo remember <path>`, bilbo says `nothing to keep: no kind claims a file under <path>` and exits 1. In a pass over the follows, a follow that claims nothing says so and is no error.
+
+Cause: no kind claims a file under the target. For one regular file with no kind to claim it, a saved page needs its origin, and stderr adds `a saved page needs its origin: --origin <url> or --origin doc:<name>`.
+
+Fix: point `bilbo remember` at a folder or file a kind claims, or give a saved page its `--origin`. [Detection](Commands#detection) says which files each kind claims.
+
+### A file is refused
+
+bilbo names the file with its reason and the run goes on:
+
+```console
+$ bilbo remember /home/me/inbox
+bilbo: refused /home/me/inbox/broken.md: not UTF-8 (byte 7)
+new 1, appended 0, new generation 0, unchanged 0, refused 1
+records 6, raw bytes 126, stored bytes 428
+```
+
+Cause: a Markdown file that is not UTF-8 is refused. The run exits 1 when a file was refused.
+
+Fix: save the file as UTF-8, then run the command again. Another refusal names its own reason: [Outcomes](Commands#outcomes) lists the outcomes of a file.
+
+### Refresh says another bilbo is writing the store
+
+bilbo says `another bilbo is writing the store; requested another pass over the follows`.
+
+Cause: another bilbo holds the store. This is not an error: the writer runs the pass for you, and `refresh` exits 0.
+
+Fix: none is needed. [Two runs at once](Commands#two-runs-at-once) has the rule.
+
+### A deleted note is still found
+
+Cause: only a pass over the follows looks for a file that is gone. A follow withdraws only when it kept or found unchanged at least one of its files in that pass, so the last note a follow shows stays in `recall` when you delete it, "unless a follow above it still shows a file".
+
+Fix: run `bilbo forget <ref>` ([Choose what bilbo keeps](Choose-what-bilbo-keeps#take-something-out-of-recall)). [A file that is gone](Commands#a-file-that-is-gone) has the rule.
 
 ## Search
 
-### `bilbo: no notes match`
+### Nothing is kept yet
 
-Cause: nothing in the store matches. `recall` exits 1. How it matches without an
-embedder: [Search by meaning](Search-by-meaning-with-an-embedder).
+```text
+bilbo: nothing is kept yet; bilbo remember keeps a file or a note, and bilbo refresh keeps every follow
+```
 
-Fix: try the words the note would use. For a note that shares no word with your
-query, set up an [embedder](Search-by-meaning-with-an-embedder).
+Cause: no bilbo has written the store from this state folder, and the store holds no entry. `recall` exits 1.
 
-### `bilbo: embedder unavailable (<reason>); keyword results only`
+Fix: keep something with `bilbo remember` or `bilbo refresh`. [Searching while bilbo writes](Commands#searching-while-bilbo-writes) says when `recall` says it.
 
-Cause: the embedder did not answer within 5 seconds, or answered with an error.
-`recall` falls back to keywords and exits 0.
+### Nothing matched
 
-Fix: check that the embedder is running and that `embedder.url` is right. For
-the local embedder, read `embedder.log` under bilbo's state folder.
+bilbo says `nothing matched` and exits 1.
 
-### `bilbo: <n> passage(s) not indexed; run bilbo index`
+Cause: the search found no hit, or an `--in` scope named no entry, where nothing is ranked.
 
-Cause: passages written since the last `bilbo index` have no vector yet, so they
-rank by keywords only.
+Fix: read the lines above it on standard error first, since a line there can say why: an `--in` value that names no entry, or a line about the index. When none does, ask again in the words the text would hold ([Search with recall](Search-with-recall#ask-in-the-words-the-text-holds)).
 
-Fix: run `bilbo index`, or wait for the timer. Setup installs the timer only
-when an embedder is configured (see [Keep the index
-current](Search-by-meaning-with-an-embedder#keep-the-index-current)).
+### Recall or read says another bilbo is writing the store
 
-### `bilbo: no embedder configured; set embedder.url in <config>`
+bilbo says `another bilbo is writing the store`.
 
-Cause: you ran `bilbo index` with no embedder.
+Cause: a bilbo that writes the store held it for longer than `store.wait`, 10 seconds by default, and `recall` or `read` gave up. It exits 1, as `nothing matched` does: read standard error to tell them apart ([Agents with no plugin](Agents-with-no-plugin#search-and-keep-standard-error)).
 
-Fix: set one up. See [Embedders](Search-by-meaning-with-an-embedder#set-up-an-embedder).
+Fix: run the command again.
 
-### `bilbo: withheld <n> passages from <url>: their scope allows only a loopback embedder`
+### The index is behind the store
 
-Cause: the embedder rule. A note whose scope sets `embedder = local` must not
-reach a remote embedder. `recall` and the digest still find those notes by
-keywords.
+bilbo says `the index is behind the store by <n> entries; bilbo refresh brings it up to date`. Hits can still come with it.
 
-Fix: use a loopback embedder (`--embedder-local`), or change the scope. See [The
-embedder rule](Search-by-meaning-with-an-embedder#the-embedder-rule).
+Cause: the store changed since the index was made, by new entries or changed ones.
 
-### `bilbo: no sources match` or `bilbo: no library at <root>`
+Fix: run `bilbo refresh`. [When the index is behind](Commands#when-the-index-is-behind) says the other two lines.
 
-Cause: `recall --library` found nothing, or the store has no corpus.
+### There is no search index, or it was made by another bilbo
 
-Fix: add a source. See [Library](The-library).
+bilbo says `the store has no search index bilbo can use; bilbo reindex makes it` or `the search index was made with other settings or by another bilbo; bilbo reindex makes it again`.
 
-## Notes
+Cause: the cache folder holds no index of this store, or one made by another bilbo or with other settings.
 
-### `bilbo: no scope for <path>; scopes: <names>; set one with bilbo scope set <name> <path>`
+Fix: run `bilbo reindex`. [reindex](Commands#reindex) says what it makes.
 
-Cause: you declared scopes, and `bilbo new` found none for the note: no
-`--scope`, no `scope.<name>.paths` entry that covers the working directory, no
-`scope.default`. The note is created without a scope, and the exit code is 0.
+### A value of --in names no entry
 
-Fix: run the command the message prints. See
-[Scopes](Scopes#declare-a-scope).
+bilbo says `--in '<value>' names no entry`, and the search goes on with the other values.
 
-### `bilbo check` prints lines
+Cause: the value matched no entry. When no value names an entry, nothing is searched and `recall` says `nothing matched`.
 
-Each line is `<path relative to the root>: <message>`, and `check` exits 1 when
-any is a problem. A warning does not change the exit code. Fix the file the line
-names. `check` changes nothing.
+Fix: check the value. For a file's path, see [Agents with no plugin](Agents-with-no-plugin#check-that-a-file-is-kept).
 
-### `bilbo: no store at <root>`
+### There is no --limit
 
-Cause: neither `<root>/notes/` nor `<root>/library/` exists, so the root is
-wrong or setup has not run.
+`recall` has no `--limit`:
 
-Fix: run `bilbo setup`, or check `$BILBO_HOME`. See [Store](Concepts#store).
+```console
+$ bilbo recall --limit 3 glass
+bilbo: unknown option '--limit'
+bilbo: usage: bilbo recall <query>... [--in <label>]... [--kind <kind>]...
+bilbo:        [--budget <tokens>] [--page <n>]
+bilbo: see 'bilbo recall --help'
+```
 
-## The digest
+Cause: `recall` bounds its answer by tokens and pages it.
 
-### The digest prints nothing
+Fix: use `--budget <tokens>` for the room of the chunks and `--page <n>` for the next page. [recall](Commands#recall) has both, in its sections The budget and Pages.
 
-That is normal when no note is close to the prompt, and the digest then prints
-nothing. See [What passes](What-your-agent-does-with-bilbo#what-passes). It is also silent when
-`digest.enable = off`.
+## The first prompt lists nothing
 
-### One line starting with `bilbo: ` on stderr, and no digest
+A hook runs `bilbo digest` when you send a prompt, and it lists only at a session's first prompt. A person does not see a hook's standard error, but `digest.log` in the state folder, unless `digest.log.enabled` is `false`, has a line for a run that reaches the state folder, and its third field says which case it was: `listed`, `nothing`, `floor`, `later`, `input`, `unmarked`, `busy`, `no-index`, `other-manifest`, `withheld` or `failed`.
 
-Cause: the digest hit an error that stops it: bad input, no store, an unreadable
-config, an unwritable cache folder. It always exits 0, so it never blocks a
-prompt. The line names the error.
+These are the causes of a list that does not come:
 
-Fix: fix what the line names, such as the config key or the cache folder.
+- It was not the session's first prompt. A session is marked at its first prompt, and every later prompt of that session prints nothing.
+- No entry reached its list's floor. `digest.log` says `floor` with the scores where logging is on.
+- bilbo was writing the store for longer than `digest.wait`, and it said `another bilbo is writing the store`.
+- The hook's input was no prompt: the line says `input`, and standard error says why.
+- The hook found no `bilbo` on the harness's `PATH`. It then exits 0 with no line and no log.
+- A list is turned off with `digest.<kind>.most = 0`.
 
-### The digest lists notes and stderr names the embedder's URL and 500
+`bilbo digest` exits 0 whenever it runs: the reference row for 0 says `always`. A hook that finds no `bilbo` exits 0 too. A harness can also stop the hook at its timeout, at any point of the run, and then bilbo did not end by itself.
 
-Cause: the embedder refused, and the digest switched to its keyword gate.
+When the lists are longer than a harness's cap, the harness hands the agent a file's path in place of them, That is a list that was too long, not a list that is missing. [The digest](Commands#digest) has each rule.
 
-Fix: check the embedder, as for `embedder unavailable` above.
+## AI notes
 
-To see what each run did, set `digest.log = on` and read `digest.jsonl` under
-bilbo's state folder. See [The digest](What-your-agent-does-with-bilbo#the-digest).
+### Derive is off
 
-## Sync
+```text
+bilbo: derive is off: derive.enabled is false
+```
 
-### `failed: sync needs the watcher; drop --no-watch`
+Cause: `derive` sends nothing while `derive.enabled` is false, `llm.provider` is empty, or `derive.all` and `derive.in` are both empty.
 
-Cause: a scope syncs and setup ran with `--no-watch`.
+Fix: `bilbo derive --dry-run` says each reason:
 
-Fix: rerun setup without `--no-watch`.
+```console
+$ bilbo derive --dry-run
+off: derive.enabled is false; a run would send nothing
+off: llm.provider is not set; a run would send nothing
+off: derive.in is empty; a run would send nothing
+kinds: session (built in, 9ea9aba2ae5ed554)
+named: 0 entries by derive.in, 0 of them left out by derive.not_in
+due: 0 entries
+this run: 0 calls for 0 entries, 0 tokens of records to send (derive.calls 20)
+summaries: 0 entries due; this run 0 calls, 0 tokens to send; instruction (built in, 7fdf9f0d93f443e3)
+```
 
-### `failed: <url> is not reachable: <reason>`
+It is off unless you turn it on, with `bilbo setup --ask` or by setting the keys yourself, and turning it on lets bilbo send text of your finished sessions to the provider you choose. [AI notes](AI-notes) says what is sent.
 
-Cause: the transport does not answer: the folder is missing or not writable, or
-the relay URL is down.
+### A timer's run has no key
 
-Fix: fix what the reason names, then rerun setup. See [Sync](Sync-notes-between-devices).
+Cause: a timer's run has no shell environment, so a variable your shell sets is not there.
 
-### `failed: <url> is not a bilbo relay`
-
-Cause: the URL answers, but not as a bilbo relay.
-
-Fix: check the URL. See [Relay](Run-a-relay).
-
-### `skipped: no device key; run bilbo device init in a terminal`
-
-Cause: this device has no key yet.
-
-Fix: run `bilbo device init` in a terminal, or `bilbo device recover` if you
-already have a recovery phrase. See [Devices](Devices-and-the-owner).
-
-### `skipped: no scope syncs`
-
-Not a problem: no declared scope has a `sync` URL. See
-[Scopes](Scopes).
-
-### `bilbo sync` exits 1
-
-It means something needs you. Read its lines. For a conflict, see
-[Conflicts](Sync-notes-between-devices#conflicts).
+Fix: give the key through `key_command`, with the program's full path, as setup does for a key you type there ([The API key](Commands#the-api-key)).
 
 ## Output
 
-### Output looks different in a terminal and in a pipe
+### Output differs between a terminal and a pipe
 
-Cause: bilbo has two views of a result. A terminal gets the terminal view:
-marks instead of `bilbo: `, tables, ages and colour. A pipe, a file, a hook and
-an agent get the plain view that the docs show. See [Terminal
-output](Commands#terminal-output).
+Cause: this is by design. At a terminal a result is drawn for a person, and a pipe and a file get the piped form.
 
-Fix: to see exactly what a script gets, run `bilbo <verb> | cat`. To keep the
-terminal view but drop the colour, set `NO_COLOR=1`.
+Fix: none is needed. [At a terminal](Commands#at-a-terminal) says what changes.
 
-### Paths in recall are not clickable
+### An agent gets the piped form on a terminal
 
-Cause: recall draws its paths as links only when you ask for it, and only in
-terminals that support OSC 8 (iTerm2, Ghostty, WezTerm, kitty and others).
-Terminal.app shows the text without a link.
+Cause: when `AI_AGENT`, `CLAUDE_CODE_CHILD_SESSION`, `CODEX_THREAD_ID`, `CODEX_CI` or `ANTIGRAVITY_AGENT` is set and not empty, bilbo takes an agent to be running it and prints the plain view on a terminal too.
 
-Fix: set `BILBO_HYPERLINKS=1`. In tmux, also set `set -as terminal-features
-",*:hyperlinks"`. The view stays plain with `NO_COLOR=1`, in a pipe and under an
-agent.
-
-### An agent gets the terminal view
-
-Cause: an agent harness that runs bilbo through a terminal has to say so, or
-bilbo cannot tell it from a person. It reads one of `AI_AGENT`,
-`CLAUDE_CODE_CHILD_SESSION`, `CODEX_THREAD_ID`, `CODEX_CI` and
-`ANTIGRAVITY_AGENT`. `CLAUDECODE` does not count.
-
-Fix: set one of the five in the harness's environment; `AI_AGENT=<name>` works
-for any harness. Claude Code, Codex and agy set theirs already.
+Fix: unset the variable if a person is the one reading. [Configuration](Configuration#terminal-view) lists them.

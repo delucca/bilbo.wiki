@@ -1,55 +1,36 @@
 # bilbo documentation
 
-These pages help you install bilbo, use it with your agent and look up the
-details. New here? Start with [Getting started](Getting-started).
+These pages help you install bilbo, use it with your agent and look up the details. New here? Start with [Getting started](Getting-started).
 
 ## Start
 
-- [Getting started](Getting-started): install, set up, write a first note,
-  recall it and see your agent use it.
-- [Install](Install): the installer, Nix, the home-manager module, upgrading
-  and removing bilbo.
-- [Troubleshooting](Troubleshooting): find a message or symptom, then the
-  cause and the fix.
+- [Getting started](Getting-started): install, set up, keep something, find it again and see your agent use it
+- [Install](Install): the installer, Nix, home-manager, a build from source, coming from 0.20, upgrading and removing
+- [Troubleshooting](Troubleshooting): find a message, then its cause and what to do
 
 ## Guides
 
-- [Set up bilbo](Set-up-bilbo): what `bilbo setup` does, the wizard, scripted
-  runs, the watch service.
-- [What your agent does with bilbo](What-your-agent-does-with-bilbo): the four skills, the
-  compaction reminder and the digest.
-- [Search by meaning with an embedder](Search-by-meaning-with-an-embedder): embedders, keys,
-  the index timer, the local embedder and the embedder rule.
-- [Scopes](Scopes): split your notes into named parts, and keep a part
-  off remote embedders or off sync.
-- [Note history](Note-history): see, diff and restore past versions of a
-  note.
-- [The library](The-library): add sources and cite them.
-- [Devices and the owner](Devices-and-the-owner): keys, the recovery phrase, pairing
-  and revoking.
-- [Sync notes between devices](Sync-notes-between-devices): keep a scope in step across your
-  devices.
-- [Run a relay](Run-a-relay): run a server that syncs your devices.
+- [Set up bilbo](Set-up-bilbo): what `bilbo setup` asks, does and undoes
+- [What your agent does with bilbo](What-your-agent-does-with-bilbo): the lists at a session's first prompt, the four skills and the compaction reminder
+- [Agents with no plugin](Agents-with-no-plugin): use the CLI from any agent that can run a command
+- [Search with recall](Search-with-recall): when `recall` beats `grep`, how to ask and how to read an answer
+- [Choose what bilbo keeps](Choose-what-bilbo-keeps): follow a folder, keep a note now, tag, and take something out of `recall`
+- [The library](The-library): keep a page as a source and check citations
+- [AI notes](AI-notes): let a model write notes about finished sessions
 
 ## Reference
 
-- [Commands](Commands): every verb, with its flags and exit codes.
-- [Configuration](Configuration): config keys, paths and
-  environment variables.
-- [Files and formats](Files-and-formats): the note format, kinds, the store
-  layout and citation syntax.
+- [Commands](Commands): every verb, with its options, output and exit codes
+- [Configuration](Configuration): the config file, its keys, the folders and the environment variables
 
 ## Understand
 
-- [Concepts](Concepts): the moving parts and how they fit together.
-- [Security](Security): what bilbo protects, what it does not and what a lost
-  key means.
+- [Concepts](Concepts): the words bilbo uses and how the parts fit
+- [Security](Security): what bilbo keeps, which requests it makes and what it does not protect
 
 ## Contributing
 
-- [CONTRIBUTING.md](https://github.com/delucca/bilbo/blob/main/CONTRIBUTING.md): how to build, test and propose a
-  change.
-- [AGENTS.md](https://github.com/delucca/bilbo/blob/main/AGENTS.md): the rules an agent working on this repository
-  follows.
-- [Manual tests](Manual-tests): the procedures for the terminal code that
-  unit tests cannot reach.
+- [CONTRIBUTING.md](https://github.com/delucca/bilbo/blob/main/CONTRIBUTING.md): how to build, verify and edit the docs
+- [AGENTS.md](https://github.com/delucca/bilbo/blob/main/AGENTS.md): the rules an agent working on the repository follows
+- [Output](Output): the rules of what a verb prints
+- [Testing bilbo](Testing-bilbo): where a test goes and how to run them

@@ -1,29 +1,19 @@
 # Getting started
 
-This tutorial takes you from nothing to a working bilbo: you install it, set it
-up, write a first note, find it again and see your agent use it. It takes about
-ten minutes.
+This tutorial takes you from a bilbo install to an agent that finds an earlier session: you set bilbo up, keep a note, find it again and see your agent use it.
 
-You need macOS (arm64 or Intel) or Linux (x86_64 or arm64, glibc), and Claude
-Code or Codex if you want the agent steps.
+You need bilbo installed ([Install](Install)), and Claude Code, Codex or Antigravity for the agent steps.
+
+The examples use a made-up garden of sessions and notes, and yours show your own; the output of `bilbo setup` is an example from bilbo's tests, not from the garden.
 
 ## 1. Install bilbo
 
-```sh
-curl --proto '=https' --tlsv1.2 -LsSf https://github.com/delucca/bilbo/releases/latest/download/bilbo-installer.sh | sh
-```
-
-The binary goes to `$XDG_BIN_HOME` when it is set, else `~/.local/bin`. Check
-that your shell finds it:
+Install bilbo with the steps in [Install](Install). Then check it:
 
 ```console
 $ bilbo --version
 bilbo <version>
 ```
-
-If the shell says `command not found`, open a new terminal so it reads the PATH
-change the installer made. [Install](Install) covers what the installer
-writes, Nix and upgrades.
 
 ## 2. Run setup
 
@@ -31,139 +21,164 @@ writes, Nix and upgrades.
 bilbo setup
 ```
 
-In a terminal, `bilbo setup` starts a wizard. It asks which embedder to use for
-search by meaning. For this tutorial, pick the first choice, no embedder, which
-gives keyword search only. You can add an embedder later with [the embedders
-guide](Search-by-meaning-with-an-embedder).
+Run by a person at a terminal, `bilbo setup` shows screens, and it "saves and installs nothing until you answer Yes".
 
-The wizard then shows its plan and asks once before it writes anything. Say yes.
-A real run creates the store, writes the config, installs the plugin in each of
-Claude Code, Codex and agy that is on your `PATH`, and installs a login service that
-records note history. It installs the index timer only when an embedder is
-configured.
+It asks which tools to work with, whether to search your own notes and which folders, and whether a model should write notes about your sessions, each when it is not decided yet. The model's question is yours to answer: [AI notes](AI-notes) says what a Yes sends.
 
-To show you the result without touching your machine, the output below comes
-from a run in a scratch folder with `--yes --no-plugin --no-timer --no-watch`,
-which skips those installs. On a real run the `claude`, `codex`, `hook` and
-`watch` lines say `installed` instead; without an embedder the rest stay
-`skipped`.
+After the Yes it sees to the notes folder your agents write in, to the plugin in each tool it works with and to two timers, one that runs `bilbo refresh` and one that runs `bilbo derive`.
 
-```console
-$ bilbo setup --yes --no-plugin --no-timer --no-watch
-store created: /Users/me/.local/share/bilbo/notes
-config written: /Users/me/.config/bilbo/config
-key skipped: no embedder
-model skipped: not local
-server skipped: not local
-embedder skipped: none configured
-claude skipped: --no-plugin
-codex skipped: --no-plugin
-hook skipped: no codex plugin
-timer skipped: --no-timer
-watch skipped: --no-watch
-sync skipped: no scope syncs
-```
-
-One line per step. `created` and `written` mean setup made something; `kept`
-means it was already right; `failed` means a step went wrong (see
-[Troubleshooting](Troubleshooting)). Run setup again at any time: with the
-same inputs, every step that did something is `kept`.
-
-The output in this tutorial is the plain form, the bytes a pipe or an agent
-gets. In a terminal bilbo lays the same facts out with marks, tables and a
-little colour: the setup report is a marked step list with a summary, for
-example. See [Terminal output](Commands#terminal-output).
-
-[Set up](Set-up-bilbo) lists every step and option.
-
-## 3. Write your first note
-
-A note is one Markdown file named `<kind>-<topic>.md`. `bilbo new` creates it
-with the frontmatter and a title:
-
-```console
-$ bilbo new gotcha sqlite-busy-timeout --title "SQLite needs a busy timeout"
-/Users/me/.local/share/bilbo/notes/gotcha-sqlite-busy-timeout.md
-```
-
-It prints the path of the new file. Open that file and write under the title:
-
-```markdown
----
-id: 01M494RX6VZGVSP83V7K66596B
-created: 2026-10-06T14:39-03:00
----
-
-# SQLite needs a busy timeout
-
-Two writers on the same database file fail with `SQLITE_BUSY` unless each
-connection sets `PRAGMA busy_timeout`.
-
-## Fix
-
-Set `busy_timeout = 5000` right after opening the connection.
-```
-
-Your `id` and `created` differ. Check that the store is well formed:
-
-```console
-$ bilbo check
-```
-
-Nothing printed and exit code 0 means no problems; in a terminal, `check` says
-so with a `◆  No problems in ...` line.
-[Files](Files-and-formats#note-format) describes the note format and the kinds.
-
-## 4. Recall it
-
-```console
-$ bilbo recall busy timeout
-/Users/me/.local/share/bilbo/notes/gotcha-sqlite-busy-timeout.md:11	gotcha	2026-10-06T14:39-03:00
-SQLite needs a busy timeout > Fix
-Set `busy_timeout = 5000` right after opening the connection.
-```
-
-You see one block per matching note: the path and line of the best passage, the
-kind and `created` (tab-separated), the heading path, then the start of the
-passage. In a terminal, `recall` shows the same hits ranked, with the title and
-the age of each note. A query that matches nothing prints `bilbo: no notes
-match` on stderr (`○  no notes match '<query>'` in a terminal) and exits 1.
-
-Without an embedder, `recall` matches whole words, ignoring case and accents.
-
-## 5. See your agent use it
-
-With the plugin installed, your agent has four skills: `note`, `recall`,
-`reference` and `ingest`.
-
-1. Start a new Claude Code or Codex session in any project.
-2. Ask it to "recall" what you know about SQLite timeouts. It runs `bilbo
-   recall` with your words and offers to open a hit.
-3. Ask it to "note this" after it settles something. It looks for a note on the
-   subject first, then updates that note or creates one with `bilbo new`, runs
-   `bilbo check` and reports the note's absolute path.
-
-You also get the digest without asking. On every prompt, the plugin hands the
-agent the notes that bear on it, before it starts:
+This is an example of the report from bilbo's tests, for a machine where Claude Code is the one tool found and an API key was given:
 
 ```text
-<!-- bilbo digest: 1 of 1 notes -->
-Notes that may bear on this prompt (open the file to read more):
-- /Users/me/.local/share/bilbo/notes/gotcha-sqlite-busy-timeout.md:11 (gotcha, 2026-10-06T14:39-03:00) SQLite needs a busy timeout > Fix: Set `busy_timeout = 5000` right after opening the connection.
+◆  Agents' notes       Created ~/notes
+◆  Claude Code         Added bilbo
+○  Codex               Not found on this machine
+○  Codex permissions   Left out with Codex
+○  Antigravity         Not found on this machine
+◆  Sessions and notes  Scheduled a check every 10 minutes
+◆  API key             Saved in your macOS keychain
+◆  AI notes            Runs every 30 minutes
+
+◆  Setup done: 5 set up, 3 left out
+   To change an answer later, run bilbo setup --ask
 ```
 
-If you ask for something that note bears on, expect this block at the top of the
-agent's context. [Agents](What-your-agent-does-with-bilbo) explains each skill, the compaction
-reminder and the digest rules.
+Your report follows your machine and your answers. A run adds an `API key` line before `AI notes` when it asked for a key. `◆` means done: bilbo changed something, and `○` means nothing there.
+
+[Set up bilbo](Set-up-bilbo) walks through the questions.
+
+## 3. Keep something
+
+The timer setup installed runs `bilbo refresh` every 10 minutes by default, which keeps what your follows gained or changed. You can run it yourself:
+
+```console
+$ bilbo refresh
+bilbo: skipped /home/me/.codex/sessions: no such file or folder
+bilbo: skipped /home/me/.gemini/antigravity-cli/brain: no such file or folder
+new 1, appended 0, new generation 0, unchanged 0, refused 0
+records 4, raw bytes 2687, stored bytes 1103
+```
+
+A default follow whose folder is not on the machine is skipped with one line at each pass: here two. The first count line counts the entries by outcome, and the second what was kept of them.
+
+A note with no file comes from standard input:
+
+```console
+$ echo 'The spare felt for the shed roof is on the top shelf.' | bilbo remember - --tag garden
+bilbo: kept the note as 01M918CE3WQYS1FZ28QNX4MFNQ
+bilbo: tagged 1 entry
+bilbo: tag:garden is new
+new 1, appended 0, new generation 0, unchanged 0, refused 0
+records 1, raw bytes 81, stored bytes 335
+```
+
+`kept the note as <id>` is on standard error, and `--tag garden` declared the tag for the new entry.
+
+## 4. Find it again
+
+The garden's notes folder and vault are followed as well, which is why the store holds 35 entries and a file about the shed roof. [Choose what bilbo keeps](Choose-what-bilbo-keeps#follow-a-folder) shows how to follow a folder.
+
+`bilbo recall` searches what bilbo keeps. "With no `--in` everything is searched", so the first search needs no folder:
+
+```console
+$ bilbo recall felt shed roof
+bilbo: searched 35 entries
+=== 5N3K8QW1ZX#r1-6	8 lines
+---
+id: 01JC5Q3V7XKM4P8R5N3K8QW1ZX
+---
+
+# The shed roof
+
+The felt on the shed roof leaks at the ridge. Two sheets are enough to patch it.
+
+=== 28QNX4MFNQ#r1	2 lines	note
+2026-12-04
+The spare felt for the shed roof is on the top shelf.
+```
+
+A hit is a header and the lines it counts: "After the header come exactly as many lines as it says." The header holds the hit's ref after `=== `. Here the chunk of a file comes first and the note after it, and a note's header has `note` after the count of lines. `searched 35 entries` is on standard error and counts the entries of the index.
+
+A note's first line says what it was written from. A note kept with no file has the day it was kept, here `2026-12-04`.
+
+`--kind session` searches entries of that kind, so a session is found this way:
+
+```console
+$ bilbo recall --kind session thin the carrot rows
+bilbo: searched 35 entries
+=== RRRK5DC889#r1-4	9 lines
+Session started 2026-11-07 08:01 UTC:
+user: Thin the carrot rows in the north bed, then tell me how many seedlings are left.
+assistant: I'll count the rows first.
+tool_use Bash:
+command: wc -l beds/north.csv
+description: Count the rows
+tool_result Bash:
+42 beds/north.csv
+assistant: Thinned the north bed from 42 carrots to 30. Thin again once the second leaves show.
+```
+
+A session's hit opens with a line that says when the session started.
+
+## 5. Read further
+
+A hit's ref is what `bilbo read` takes, so the ref of a hit above works. A session is also named by the id its tool gave it, here its file's name without `.jsonl`, and `read` takes that id's first 8 characters or more:
+
+```console
+$ bilbo read 8f2b6d4e
+bilbo:01M918CD2821B5RVRRRK5DC889
+kind: session
+label: file:/home/me/.claude/projects/-home-me-src-garden/8f2b6d4e-1a3c-4e5f-9b7a-2c4d6e8f0a1b.jsonl (capture)
+label: /home/me/src/garden
+captured: 2026-12-04 19:27 UTC
+started: 2026-11-07 08:01 UTC
+records: 4
+generation: 1
+outline:
+#r1 user: Thin the carrot rows in the north bed, then tell me how many seedlings are left.
+end: #r1-4 of 4 records
+```
+
+With no record range, `read` prints what it knows of the entry and an outline, each line after the locator that reads it. The capture label, marked `(capture)`, is the one `remember` finds the file again by.
+
+With a range it prints the records:
+
+```console
+$ bilbo read 8f2b6d4e#r1-4
+#r1 user: Thin the carrot rows in the north bed, then tell me how many seedlings are left.
+#r2 assistant: I'll count the rows first.
+tool_use Bash:
+command: wc -l beds/north.csv
+description: Count the rows
+#r3 tool_result Bash:
+42 beds/north.csv
+#r4 assistant: Thinned the north bed from 42 carrots to 30. Thin again once the second leaves show.
+end: #r1-4 of 4 records
+```
+
+The last line is bilbo's own: here `end:`, or `more:` with the next command when records are left. [Commands](Commands#read) has the rest.
+
+## 6. See your agent use it
+
+Start a new session in Claude Code, Codex or Antigravity. At its first prompt the plugin's hook runs `bilbo digest`, which can hand the agent lists of what bilbo keeps that bears on it, and "prints nothing for every later prompt of that session".
+
+Ask "what do we know about the carrot rows?" and the `recall` skill searches and reads further. Say "note this" and the `note` skill writes a Markdown file in the notes folder.
+
+This is what `bilbo digest` printed for a first prompt about the greenhouse:
+
+```console
+$ echo '{"session_id":"task-0001","prompt":"Order the greenhouse glass before the supplier closes for the winter"}' | bilbo digest
+files: 1 may bear on this prompt; bilbo read <ref> outlines it
+7H2D4F6GRN	file:/home/me/vault/projects/greenhouse/order.md	Greenhouse order
+```
+
+A list holds an entry when its score is at the list's floor or over, so a first prompt can get no list.
 
 ## Where next
 
-- Search by meaning, so `recall` finds notes that share no word with your query:
-  [Embedders](Search-by-meaning-with-an-embedder).
-- Understand the parts: [Concepts](Concepts).
-- Split your notes by project: [Scopes](Scopes).
-- Undo a careless edit: [History](Note-history).
-- Add documentation as sources your agent can cite:
-  [Library](The-library).
-- Keep notes in step across your machines: [Sync](Sync-notes-between-devices).
-- Something went wrong: [Troubleshooting](Troubleshooting).
+- [Search with recall](Search-with-recall): search well
+- [Choose what bilbo keeps](Choose-what-bilbo-keeps): follow another folder
+- [What your agent does with bilbo](What-your-agent-does-with-bilbo): the plugin's hook and skills
+- [The library](The-library): keep a page as a source and check citations
+- [AI notes](AI-notes): let a model write notes about finished sessions
+- [Troubleshooting](Troubleshooting): find a message, then its cause

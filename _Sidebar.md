@@ -10,19 +10,16 @@
 
 - [Set up bilbo](Set-up-bilbo)
 - [What your agent does with bilbo](What-your-agent-does-with-bilbo)
-- [Search by meaning with an embedder](Search-by-meaning-with-an-embedder)
-- [Scopes](Scopes)
-- [Note history](Note-history)
+- [Agents with no plugin](Agents-with-no-plugin)
+- [Search with recall](Search-with-recall)
+- [Choose what bilbo keeps](Choose-what-bilbo-keeps)
 - [The library](The-library)
-- [Devices and the owner](Devices-and-the-owner)
-- [Sync notes between devices](Sync-notes-between-devices)
-- [Run a relay](Run-a-relay)
+- [AI notes](AI-notes)
 
 **Reference**
 
 - [Commands](Commands)
 - [Configuration](Configuration)
-- [Files and formats](Files-and-formats)
 
 **Understand**
 
@@ -33,4 +30,5 @@
 
 - [CONTRIBUTING.md](https://github.com/delucca/bilbo/blob/main/CONTRIBUTING.md)
 - [AGENTS.md](https://github.com/delucca/bilbo/blob/main/AGENTS.md)
-- [Manual tests](Manual-tests)
+- [Output](Output)
+- [Testing bilbo](Testing-bilbo)

@@ -1,176 +1,155 @@
 # The library
 
-Add a page or a document to the library as a source, read it in full without a
-tool's read cap, and cite it. An agent does most of this through the `ingest`
-and `reference` skills; this page is what those skills run.
+The library is the pages you keep as sources, so that your agent answers from them and cites them, and bilbo checks each citation. It is built from pages, tags and `bilbo cite`, and from a convention the plugin's skills keep.
 
-The library holds sources: pages and documents an agent reads and cites, kept as
-text. A corpus is a folder of sources on one subject, and a source is one
-Markdown file in it. The file formats are in [Files and
-formats](Files-and-formats#library-files).
+## What a source is
 
-## Commands at a glance
+A source is a page: the text of a web page, a saved file or a PDF that bilbo itself got, "converted and kept word for word" as one entry.
 
-| Command | What it does |
-| --- | --- |
-| `bilbo library` | One row per corpus: its sources, size and guide title. |
-| `bilbo library <corpus>` | The guide's path, then the guide with a facts line under each entry: id, size, tokens, `fetched`, headings. On a terminal: the lead and each entry with its facts, sizes and tokens grouped. |
-| `bilbo library show <corpus>/<name>\|<id>[#<anchor>] [--depth <n>]` | A source's header and one row per section: its lines, tokens and heading path. An anchor or `--depth` narrows the rows. |
-| `bilbo library stage <url>` | Fetches the page, keeps what it answered, and prints the same as for a file. Changes nothing in the store. |
-| `bilbo library stage <file> --origin "<url\|doc>: <value>" [--fetched <YYYY-MM-DD>] [--html]` | Copies a text file, with LF line endings, into the state folder and prints its lines, title and headings. `--html` converts a saved page. Changes nothing in the store. |
-| `bilbo library land <stage> <corpus>/<name> --keep <a>-<b>[,<c>-<d>]... [--title <text>] [--replace [--force]]` | Writes the source from the staged lines the ranges keep, adds its guide entry, and keeps the staged text under `<root>/.bilbo/captures/`. |
-| `bilbo library plan <ref>... [--budget-tokens <n>] [--slice-bytes <n>] [--slice-lines <n>]` | Cuts the picks into slices and partitions, writes the plan under the state folder, and prints its id, the partitions and one row per slice. |
-| `bilbo library read <plan> <slice>... [--part <k>/<n>]` | Prints the named slices with their line numbers, and logs the lines it printed. |
+The entry's text opens with a frontmatter that holds, among other fields, its `id`, the day it was `fetched`, its `origin` and the `digest` of its body.
 
-## Add a source
+By the skills' convention a source carries the tag `library` and the tag of its corpus, and each corpus has a guide, `guide-<corpus>.md` in the notes folder, with a paragraph a source.
 
-An agent adds a source in two steps, and never types its text. `stage` keeps the
-text and shows where its headings are; the agent picks the line ranges that are
-the page itself, not its navigation or footer, and `land` copies them.
+The same origin kept again is the same entry.
 
-### Stage a page
+## Add a source through your agent
 
-`bilbo library stage <url>` makes one GET request (at most 10 redirects, 60
-seconds, 16 MiB) and sets the origin to `url: <url>` itself, so `--origin`,
-`--fetched` and `--html` are usage errors with a URL. What the answer becomes
-depends on its media type: `text/html` is converted to Markdown, any other
-`text/*` is kept as text, and a PDF, an image or any other type is refused. For
-a PDF the message gives the route: extract its text with a PDF tool, then stage
-that file with `--origin "url: <url>"`. An unreachable server, a non-2xx answer,
-a body that is not UTF-8 and a page that converts to no text are refused too,
-and leave no stage. The conversion keeps navigation and footers; the agent cuts
-them with the line ranges. A page saved from a browser is staged as a file with
-`--html`, and a source landed from it still has `capture: external`.
+Say "remember this page" and give the URL, or a saved file and the URL it came from.
 
-A URL stage also keeps `raw`, the body as received, and `fetch.json`, the
-request and answer (`url`, `final_url`, `status`, `media_type`, `fetched_at`,
-`converter`), beside `capture.md`. `land` copies both into the capture folder
-under `<root>/.bilbo/captures/`. Besides `stage:`, `capture:`, `lines:`,
-`tokens:`, `title:` and `keep:`, a URL stage prints `raw:`, `media type:`,
-`final url:` after a redirect, and `content:`, the lines of the page's one
-`<main>` or `<article>` (`-` when it has no single one), which `title` and
-`keep` then follow. `existing: <corpus>/<name>` names each source with the same
-origin, so the agent can land with `--replace`.
+The skill is written to look at the page first, and a look does not keep it. It is written to read the capture, to choose the lines that are the document's own text, and to keep them with the tags `library` and the corpus's. It is then written to read back what bilbo kept, to write the source's paragraph in the corpus's guide and to keep the guide with the same two tags.
 
-A capture that converts badly warns on stderr and never refuses:
+The skill is written to have bilbo fetch or read the page, and to leave the source's text as bilbo kept it.
 
-- `unclosed fence`: a code fence with no end.
-- `heading lost`: a page heading with no heading line in the capture, ten at
-  most.
-- `navigation suspect`: five or more lines of only links.
+## Add a source by hand
 
-### Land the source
+Three steps keep a page by hand. A corpus also needs a guide, `guide-<corpus>.md` in the notes folder with a paragraph for the source, kept with the tags `library` and the corpus's as the sources are: the `remember` skill is written to do both, and the `reference` skill is written to take a tag with no guide for no corpus. The examples use a saved page, so that no page is fetched.
 
-`bilbo library land <stage> <corpus>/<name> --keep <a>-<b>[,<c>-<d>]...` writes
-the source from the lines the ranges keep. `land` writes a source `bilbo check`
-accepts, but it asks for prose in the guide: a new entry holds the line `TODO:
-describe this source.`, a new guide `TODO: describe this corpus.`, and a source
-landed again with `--replace` gets `stale: re-ingested <date>; ...` under its
-entry. `check` fails on every one of those lines until the agent writes the
-entry and removes the line.
+First, look: `bilbo remember <file> --origin <url> --look`, or `bilbo remember <url> --look`. A look does not keep the page. It holds the converted text and prints four facts, with its warnings on stderr.
 
-### Replace a source
-
-Land again with `--replace`. Before `land --replace` writes a source whose text
-changed, it checks every `bilbo:` citation of that source in `<root>/notes/`
-against the old text and the new one. A citation whose verdict changes to
-anything but `ok` (for example `ok` to `quote_missing`, `anchor_missing` or
-`quote_elsewhere`) stops the replace: nothing is written and the stage is kept,
-and stderr gives the count and one `notes/<file>:<line>: <old> -> <new>` line
-per citation.
-
-Fix the notes, or run the same `land` with `--force` to replace anyway and keep
-those lines as warnings. `--force` without `--replace` is a usage error. A
-citation that already failed, and a citation in a guide, never blocks.
-
-## Read a source
-
-A source is read through a plan, so no tool's read cap decides where it ends.
-
-### Plan the read
-
-`bilbo library plan` takes one or more picks, each `<corpus>/<name>` or an id,
-with an optional `#<anchor>` that picks one section instead of the whole source
-(the anchor is the heading path, or its tail, as `show` takes it). A catalog is
-picked by section only, and two picks of one source may not share a line.
-
-The plan cuts each pick at its section starts into slices, each sized for one
-shell call: at most 24,000 bytes as `read` prints them, `--slice-bytes` moves
-that between 1,000 and 30,000, and `--slice-lines` caps the lines too. It then
-groups consecutive slices into partitions of at most `--budget-tokens` (60,000
-by default), each sized for one reader. The plan file, `<plan>.json`, and the
-read log, `<plan>.log`, sit in `plans/` under the state folder; a plan nothing
-has touched for 30 days is removed by the next `library plan`.
-
-### Read the slices
-
-`bilbo library read <plan> <slice>...` prints each slice under a header line
-with the source's id and line range and an `in:` line with the heading path at
-its first line, then every line as `<line>\t<text>`, then an end marker:
-
-```text
--- slice 3/9: go/effective-go 01M3EZ8NVEC2KJQNGK5DTK349R lines 820-1104 --
--- in: Concurrency --
-820	## Concurrency
-...
-1104	...
--- end slice 3/9 --
+```console
+$ bilbo remember /home/me/raised-beds.html --origin https://example.org/garden/beds --look
+bilbo: navigation suspect: lines 1-5, 5 lines of links only
+capture: /home/me/.local/state/bilbo/.looks/d06b100594e4a0f40c41e1c3b3339714-c4c574389790707caad974b59194adc9.capture
+read as: html
+title: Raised beds
+lines: 8-17 of 19
 ```
 
-A read with no end marker, or with a gap in its line numbers, was cut by the
-tool that ran it; read the slice again in parts with `--part 1/2` and `--part
-2/2` (up to `--part 8/8`), which print runs of nearly equal bytes. One call that
-names several slices may not print more than the plan's slice size. `read`
-appends the lines it printed to the plan's log, and refuses a slice whose source
-was re-ingested after the plan, so make a new plan then.
+`capture:` is the path of the file that holds the converted text, `read as:` how bilbo read the page, `title:` the title a keep would give, or `-` when the page has no title line, in which case a keep uses the origin, and `lines:` the lines a keep is advised to take. A warning names a menu, a lost heading and the like, as `navigation suspect` does here.
 
-## Move or delete a source
+Second, keep the lines you choose, with the path after `capture:` as the target: `bilbo remember <capture> --lines <ranges> --tag library --tag <corpus>`.
 
-Use `mv` or `rm` on the file, then edit the guide: rename the entry's heading to
-match, or remove the entry. Then run `bilbo check`, which says what is still out
-of step.
+```console
+$ bilbo remember /home/me/.local/state/bilbo/.looks/d06b100594e4a0f40c41e1c3b3339714-c4c574389790707caad974b59194adc9.capture --lines 8-17 --tag library --tag gardening
+bilbo: kept https://example.org/garden/beds as 01M918CG81NKSS76BE8RHZPDNZ
+bilbo: tagged 1 entry
+bilbo: tag:gardening is new
+bilbo: tag:library is new
+new 1, appended 0, new generation 0, unchanged 0, refused 0
+records 20, raw bytes 482, stored bytes 666
+```
+
+The run says on stderr that the page was kept, and `tag:<name> is new` for a tag no entry carried before.
+
+Third, read what was kept: `bilbo read <id>` prints the entry's outline, and its first outline line is the frontmatter's. `bilbo read <id>#r1-<k>` prints those records.
+
+```console
+$ bilbo read 01M918CG81NKSS76BE8RHZPDNZ
+bilbo:01M918CG81NKSS76BE8RHZPDNZ
+kind: markdown
+label: url:https://example.org/garden/beds (capture)
+label: tag:gardening
+label: tag:library
+captured: 2026-12-04 19:27 UTC
+records: 20
+generation: 1
+outline:
+#r1-8 frontmatter
+#r9-13 Raised beds
+#r14-17 Raised beds > Size
+#r18-20 Raised beds > Soil
+end: #r1-20 of 20 records
+```
+
+```console
+$ bilbo read 01M918CG81NKSS76BE8RHZPDNZ#r1-8
+#r1-8 ---
+id: 01M918CG81NKSS76BE8RHZPDNZ
+fetched: 2026-12-04
+origin: "url: https://example.org/garden/beds"
+digest: sha256:d5023b9b762ca1d31a2abc63543a4428ed1997981ccc993b7e48afce4ad7a43e
+kept: 8-17
+capture: external
+---
+end: #r1-8 of 20 records
+```
+
+With no `--look`, a run given a URL, or a saved file with `--origin`, keeps the whole page, and `--lines` goes with a capture a look printed and keeps the lines you name. A PDF is read by the program `pages.pdf.program` names, `pdftotext` by default, and `--columns` "leaves `-layout` out, which is the program's own reading order". A page bilbo fails to fetch is one you save and keep with `--origin`. A look is old after 24 hours by default, and then bilbo refuses its capture.
+
+[A look](Commands#a-look) and [The lines of a capture](Commands#the-lines-of-a-capture) have the rest.
+
+## Ask the library
+
+Ask "what do the docs say about X", and the `reference` skill runs. It is written to list the tags and read a corpus's guide, to pick the sources that answer, and to read what it picked, by section when a source is long.
+
+It is then written to search for what the picks leave open, to cite each claim it takes from a source, and to check the citations before it answers.
+
+By hand, `bilbo recall --in tag:<corpus> <words>` searches the entries that carry a corpus's tag.
 
 ## Citations
 
-Cite a claim from a note or a source so that bilbo can check it. The syntax,
-`bilbo:<id>#<anchor> "<quote>"`, is in [Files and
-formats](Files-and-formats#citation-syntax).
+A citation is `bilbo:<ref> "<quote>"`, with the ref an entry id or its last 10 characters, with or without a locator.
 
-`bilbo cite [--plan <plan>]... [<file> | -]` reads a draft from the file or
-stdin and prints one tab-separated row per citation (its line, the verdict, the
-id with its anchor, the file's path or `-`, and a detail), then `citations: <n>
-checked, <k> ok`. It reads no settings and writes nothing.
+`bilbo cite <file>` checks each citation of a draft against what bilbo keeps. It prints one row a citation, and a last line that counts them.
 
-| Verdict | Meaning | Exit |
-| --- | --- | --- |
-| `ok` | The quote is in the anchored section. | 0 |
-| `quote_elsewhere` | The quote is in the file, under other sections the detail names. | 0 |
-| `ambiguous` | The anchor matches several sections and one holds the quote. | 0 |
-| `too_short` | The quote has fewer than six words. | 0 |
-| `quote_missing` | The quote is not in the file; the detail gives the nearest passage. | 1 |
-| `anchor_missing` | No section matches the anchor. | 1 |
-| `id_missing` | No note or source has the id, or two share it. | 1 |
-| `unread` | With `--plan`: no match of the quote lies in lines the plan's log records as read. | 1 |
+A `bilbo:` ref with no quote after it gets no row: it is not checked, and stderr says so, with `no quote after bilbo:<entry>; it was not checked`, in a run that can still exit 0.
 
-### Check coverage with a plan
+This draft holds three citations:
 
-With `--plan <plan>`, given once or more, a citation of a source is `unread`
-unless its quote sits in lines that `library read` printed for the source's
-current text; notes and guides are never `unread`. Each plan then adds two lines
-after the summary:
-
-```text
-coverage: plan <plan>: read 7 of 9 slices (<t> of <T> tokens); not read: go/effective-go lines 1200-1500 (slices 8-9)
-picked: plan <plan>: go 2 of 14 sources (effective-go, errors#Wrapping)
+```console
+$ cat /home/me/draft.md
+The carrot rows were thinned in March.
+bilbo:01JC5Q3V7XKM4P8R2T6W9YB0DG#r13-17 "142 seedlings were left in four rows"
+The same fact, cited by a short id.
+The short id points at other lines.
+bilbo:2T6W9YB0DG#r9-12 "142 seedlings were left in four rows"
+The beans are in the south bed.
+The fence is old.
+bilbo:2T6W9YB0DG "The beans were sown along the south fence"
 ```
 
-`not read:` is `none` when every slice was read, and `picked:` counts the
-sources each corpus holds now.
+A row is the line the citation is on, the verdict, the ref as the draft has it, and the detail:
+
+```console
+$ bilbo cite /home/me/draft.md
+2	ok	01JC5Q3V7XKM4P8R2T6W9YB0DG#r13-17	#r14
+5	elsewhere	2T6W9YB0DG#r9-12	the quote is in #r14
+8	not found	2T6W9YB0DG	nearest: #r10 The north bed holds the carrots. The south
+checked 3, ok 1, elsewhere 1, failed 1
+```
+
+"`ok` and `elsewhere` pass and the other eight fail."
+
+`ok` says the quote is in the cited records, by the rule of [The text a quote is matched against](Commands#the-text-a-quote-is-matched-against): both are folded before they are compared, and three dots in a quote stand for text left out. `elsewhere` passes too: it says the quote is in the entry but not whole inside the cited records, and its detail gives the locator to cite in its place.
+
+So a passing check alone does not show that a citation points at the right records. The second row of the example passes as `elsewhere`: the quote is in `#r14`, and the draft cited `#r9-12`. Read the verdict, not only the exit code, which is 0 when every citation is `ok` or `elsewhere`.
+
+A verdict says where a quote stands. It does not say whether the quote supports the claim above it, which is why the `reference` skill is written to read each quote against its claim.
+
+The table of verdicts says what to do for each, in [The verdicts](Commands#the-verdicts). A quote needs 6 words unless `cite.least_words` is set.
+
+## Keep the library out of the lists
+
+To keep the sources out of the lists at a session's first prompt, set `digest.not_in`, and `recall` finds them as before. The command below writes the list whole, so values the key already holds are replaced and what they kept out can come back into the lists. `bilbo config digest.not_in` prints the list to add to.
+
+```sh
+bilbo config set digest.not_in '["tag:library"]'
+```
 
 ## See also
 
-- [What your agent does](What-your-agent-does-with-bilbo) for the `ingest` and `reference` skills that
-  run these commands.
-- [Files and formats](Files-and-formats#library-files) for the source and
-  guide formats.
-- [Commands](Commands#library)
+- [What your agent does with bilbo](What-your-agent-does-with-bilbo)
+
+- [Tag what you keep](Choose-what-bilbo-keeps#tag-what-you-keep)
+
+- [`bilbo cite`](Commands#cite)

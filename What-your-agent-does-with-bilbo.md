@@ -1,150 +1,116 @@
 # What your agent does with bilbo
 
-This guide shows what the bilbo plugin gives Claude Code, Codex and Antigravity
-CLI (`agy`), and what each part does when you ask for it: the four skills, the
-compaction reminder and the digest.
+The bilbo plugin gives Claude Code, Codex and Antigravity four skills and a few hooks. This page says what each part does when you ask for it and when you do not.
 
-`bilbo setup` installs the plugin ([Set up](Set-up-bilbo)). It gives your agent four
-skills, `note`, `recall`, `reference` and `ingest`, a hook that runs the digest
-on every prompt and a hook that reminds it to save notes after a compaction.
-agy has no compaction event, so it gets no reminder.
+## What the plugin installs
+
+`bilbo setup` installs the plugin in Claude Code, Codex and Antigravity, each when it finds the tool's program. Set `setup.claude.enabled = false`, or the same key of `codex` or `agy`, and setup leaves that tool alone.
+
+The plugin holds four skills, `note`, `recall`, `reference` and `remember`. A skill's description says which requests it is for, and the agent runs the skill when your request matches.
+
+In Claude Code and Codex the plugin also has two hooks. One runs `bilbo digest` when you send a prompt. The other adds one line after a compaction, which asks the agent to save notes.
+
+In Antigravity a hook runs `bilbo digest --agy` before a model call, and the plugin has no compaction reminder.
+
+The hooks' commands check for `bilbo` on `PATH` and end quietly when it is missing. The commands that run `bilbo digest` end in `exit 0`, so a hook does not pass on an exit code of bilbo.
+
+Setup itself is in [Set up bilbo](Set-up-bilbo), and its steps are in [`bilbo setup`](Commands#setup).
+
+## The first prompt of a session
+
+At a session's first prompt, `bilbo digest` answers with pointers to what the store holds that bears on it: Markdown files, sessions and notes, each in a list of its own. It "prints nothing for every later prompt of that session".
+
+A harness adds the lists to what the agent reads with your prompt. A list shows the entries whose score is at its floor or over, so a first prompt can get no list.
+
+This is the shape of an answer from a store where a model has also written notes and summaries. It holds three lists:
+
+```text
+files: 2 may bear on this prompt, best first; bilbo read <ref> outlines one
+01JC5Q3V7XKM4P8R2T6W9YB0DG	file:/home/me/notes/garden-log.md	The garden log	summary: The vegetable beds since March: what was sown in each, the thinning dates of the carrots, and the drainage of the north bed, which is still open.
+2T6W9YB0DH	file:/home/me/notes/shed-roof.md	-
+sessions: 2 may bear on this prompt, best first; bilbo read <ref> prints one
+AS2KVMSCAF#r3-7	2026-11-07	/home/me/src/garden	user: Thin the carrot rows, then tell me how many seedlings are left.	note: The user asked the assistant to thin the carrot rows in the north bed of /home/me/src/garden and to count the seedlings that were left. The assistant counted 142 seedlings in four rows and told the user to wait for the second leaves before thinning again, because the first leaves tear when the soil…	summary: Thinning the carrots of the north bed: 142 seedlings counted in four rows, and a second thinning planned once the second leaves show.
+Q4W7N9R3HB#r18-21	2026-11-02	-	-	summary: The weed in the corner of the bed, which was not identified.
+notes: 1 may bear on this prompt; bilbo read <ref> prints it
+M4P6R8T0V2#r1	2026-11-06	-	The beet seeds are in the drawer by the door.	summary: Where the seeds are kept.
+```
+
+A file's row is its ref, its capture label and its title. A session's row is a passage's ref, its day, the first of the session's folders or `-`, and the last line the session's outline has at or before the passage, which can be `-`.
+
+A `note:` field and a `summary:` field are a model's words about the passage or the entry, and they are there where [AI notes](AI-notes) wrote them.
+
+The agent reads a row further with `bilbo read <ref>`.
+
+`bilbo digest` always exits 0, so no exit code of it blocks a prompt.
+
+A run still takes time while the hook holds the prompt, and the plugin gives the hook 10 seconds.
+
+A harness caps what a hook prints. Claude Code caps it at 10,000 characters and Codex at about 2,500 tokens, and over the cap the agent gets the path of a file in place of the lists, and Claude Code adds their first 2,000 characters. For Antigravity the lists go out as one line of JSON.
+
+The rows, the floors and the log are in [`bilbo digest`](Commands#digest).
+
+## Find something again
+
+Ask "what do we know about X" or "what did the last session do", and the `recall` skill runs. It is written to ask `bilbo recall` once, in the words of the topic, and to narrow the search with `--in` when you name a project, a folder, a tag or an entry.
+
+It is written to read the hits by their line counts, to read further with `bilbo read` where a hit is cut or falls short, and to take a next page with `--page` when a `more:` line says the list goes on. When the answer is off the subject, it rewords the query once.
+
+It then reports the query that gave the answer, the refs it rests on and what it did not find.
+
+When `bilbo` is missing or fails, the skill is written to say so and stop, and not to search your files another way.
+
+[Search with recall](Search-with-recall) shows the query itself.
 
 ## Keep something for a later session
 
-Ask the agent to keep it ("note this", "save this as a decision"). The `note`
-skill also runs when the session settled something a later one would otherwise
-work out again.
+Say "note this" or "save this as a decision", and the `note` skill runs. A note is a Markdown file in the notes folder bilbo follows.
 
-The skill:
+The skill is written to look for a note on the subject first and to update it, to write a new one when there is no note on the subject, and to keep the change in bilbo at once.
 
-1. Looks for the note on the subject first with `bilbo recall`, and updates that
-   note instead of adding a second one.
-2. When no note covers it, creates one with `bilbo new`. A note whose kind
-   changes is renamed with `mv -n`.
-3. Runs `bilbo check`, fixes the lines that name its own note, and reports the
-   note's absolute path.
+A note's kind is one of `plan`, `spec`, `design`, `decision`, `gotcha`, `research`, `review`, `report` and `reference`, and a note that fits no kind is a `report`.
 
-It never invents a source, and when `bilbo` is missing it says so and stops.
+The skill is written to write in the notes folder. The other Markdown folders you follow are your own: it reads them and is written not to change them.
 
-When `check` reports a [sync conflict](Sync-notes-between-devices#conflicts) in that note, the
-skill replaces each block with one passage that keeps every fact of both sides,
-unless you said which side holds. Lines it dropped on purpose it declares with
-`bilbo sync declare`, and the report names them. A conflict in a note it did not
-touch is left alone.
+[Choose what bilbo keeps](Choose-what-bilbo-keeps) covers the notes folder and the follows.
 
-## Find a note again
+## Add a page to the library
 
-Ask the agent to "recall" something. The `recall` skill runs `bilbo recall` with
-your words, retries twice in the note's likely wording when nothing matches, and
-offers to open a hit. It searches through `bilbo` only: when the binary is
-missing, it says so and stops.
+Say "remember this page" and give a URL, a saved page or a PDF, and the `remember` skill runs. bilbo itself fetches or reads the page.
 
-When you ask what the library says or name a corpus, `recall` searches the
-library instead. It only locates sources: it hands each hit to `reference` as a
-pick, and never answers from the snippets.
+The skill is written to look first and read the capture, then to keep the lines that are the document's own text. It is written to tag the source `library` and with the tag of its corpus, and to write a paragraph about it in the corpus's guide, a note in the notes folder.
 
-## Answer a question from the library
+It is written to leave the source's text as bilbo kept it.
 
-Ask something like "what does the Go book say about X". The `reference` skill:
+[The library](The-library#add-a-source-through-your-agent) shows each step.
 
-1. Lists the corpora with `bilbo library`, reads the guides, and posts its
-   picks, the sources or sections that answer the question, before it reads
-   anything. A catalog is only ever picked by section. A catalog, a bare name or
-   a question no guide entry covers is looked up with `bilbo recall --library`.
-2. Plans the picks with `bilbo library plan` and reads every slice through
-   `bilbo library read`, never with a file tool.
-3. Drafts one `bilbo:` citation per claim, runs `bilbo cite --plan` until every
-   verdict is `ok`, and drops or narrows any claim its quote does not support.
-4. Ends with the picks and cite's `citations:`, `coverage:` and `picked:` lines,
-   copied as printed.
+## Answer from the library
 
-In Claude Code a plan of two to six partitions goes to one `general-purpose`
-reader each, briefed by the skill's `references/reader.md`. Without the Agent
-tool, as in Codex, it plans smaller slices and reads up to 100,000 tokens
-itself.
+Ask "what do the docs say about X", and the `reference` skill runs. It is written to pick sources from a corpus's guide, to read what it picked with `bilbo read`, by the sections that bear on the question when a source is long, and to search with `bilbo recall` for what they leave open.
 
-See [Library](The-library#citations) for the citation syntax.
+It is written to cite each claim it takes from a source by id with a quote, to check the citations with `bilbo cite` before it answers, and to give what is its own, a synthesis or advice, in a part of its own.
 
-## Add a source to the library
+[Citations](The-library#citations) says what that check tells you.
 
-Ask "ingest this page". The `ingest` skill:
+## After a compaction
 
-1. Stages the URL with `bilbo library stage`.
-2. Reads the capture around the suggested `keep` and every navigation suspect,
-   cuts the document out with `--keep` ranges and lands it with `bilbo library
-   land`.
-3. Reads the landed source through `bilbo library plan` and `read`, writes its
-   guide entry, and runs `bilbo check`.
-4. Reports the source's path, id and kept ranges.
+After a compaction in Claude Code or Codex, one line asks the agent to save what the session settled with the `note` skill, once the task allows.
 
-It never uses WebFetch: a page bilbo cannot fetch is saved by you and staged as
-a file, and a PDF goes through `pdftotext -layout`. Files and PDF text are
-labelled `capture: external`. It replaces an existing source only when you say
-so.
+Antigravity's plugin has no such hook.
 
-## Save notes after a compaction
+## Tune or turn off the lists
 
-After each compaction, the plugin's `SessionStart` hook adds one line asking the
-agent to save what the session settled, once the current task allows. It prints
-nothing without `bilbo` on `PATH`.
+`digest.markdown.most`, `digest.session.most` and `digest.note.most` set the most rows a list has, and its floor can leave it with fewer. They are 6 by default, and 0 turns that list off.
 
-## The digest
+The lists have floors, set by `digest.markdown.floor`, `digest.session.floor` and `digest.note.floor`. Where each default comes from is in [The floor](Commands#the-floor).
 
-`bilbo digest` is what the plugin's prompt hook runs, in Claude Code and in
-Codex, on every prompt. It reads the hook's JSON from stdin and prints the notes
-that bear on the prompt, which the tool hands to the agent as context.
+`digest.not_in` keeps entries out of the lists, `["tag:library"]` for instance, and `recall` still finds them. `digest.summary.enabled = false` hides the summaries on the rows, and stops none from being written.
 
-agy has no prompt hook and its hook input carries no prompt. Its hook runs
-`bilbo digest --agy` before each model call: on a turn's first call the digest
-reads the prompt from the end of the conversation's transcript, and it hands
-the block to agy as a system message. Every other call prints nothing.
-
-The block:
-
-```text
-<!-- bilbo digest: 2 of 3 notes -->
-Notes that may bear on this prompt (open the file to read more):
-- /Users/me/.local/share/bilbo/notes/gotcha-sqlite-busy-timeout.md:11 (gotcha, 2026-10-06T14:39-03:00) SQLite needs a busy timeout > Fix: Set `busy_timeout = 5000` right after opening the connection.
-- ...
-(1 more passed; run bilbo recall for them)
-```
-
-A session's first digest lists up to 6 notes and later ones up to 3, never a
-note the session already got, and never more than 9,000 bytes. When nothing
-passes, it prints nothing.
-
-### What passes
-
-A note passes only when it is close to the prompt. With an embedder, one of its
-passages must reach `digest.min_similarity`; sharing words is not enough.
-Without one, or when the embedder fails, is slow or has indexed nothing, a
-passage must hold at least 3 of the prompt's words of four letters or more. The
-embedder gets at most 1.2 seconds, and the whole run stays within 1.5. A prompt
-that starts with a path finds nothing.
-
-### Failures never block a prompt
-
-`bilbo digest` always exits 0, so a failure never blocks a prompt: it prints
-nothing and says why in one line on stderr. It remembers what each session was
-shown in a file named after the session id, under `sessions/` in bilbo's cache
-folder, and deletes those files after 30 days. It never changes the store or the
-vector cache.
-
-### Turn it off or log it
-
-Set `digest.enable = off` to turn the digest off: the hook prints nothing and
-writes nothing. It is `on` by default.
-
-With `digest.log = on`, each run appends one JSON line to `digest.jsonl` under
-bilbo's state folder (`$XDG_STATE_HOME/bilbo`, else `~/.local/state/bilbo`): the
-session, the first 500 characters of the prompt, how the notes were ranked, how
-many passed, which were shown and any error. The prompts are plain text on disk,
-so the file is mode 0600 and off by default.
-
-The keys are in [Configuration](Configuration#keys).
+By default a run adds one line to `digest.log` in the state folder. The file "holds no text of a prompt and no text of an entry". See [The digest log](Commands#the-digest-log).
 
 ## See also
 
-- [Embedders](Search-by-meaning-with-an-embedder): how an embedder changes what passes.
-- [Troubleshooting](Troubleshooting)
+- [Set up bilbo](Set-up-bilbo)
+
+- [Agents with no plugin](Agents-with-no-plugin)
+
 - [Security](Security)

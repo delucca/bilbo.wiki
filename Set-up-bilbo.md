@@ -1,130 +1,180 @@
 # Set up bilbo
 
-This guide shows what `bilbo setup` does and how to run it: in a terminal with
-the wizard, or from a script or an agent with flags. It also covers the watch
-service and the sync step.
+This page shows what `bilbo setup` does and how to run it, at a terminal or with nobody there. It also says how to change an answer and how to undo it.
 
-`bilbo setup` plans every step, shows the plan, asks once, then applies it and
-prints one line per step (`created`, `written`, `kept`, `installed`, `failed`,
-and so on). It does these things:
+## What setup does
 
-- creates the store, `<root>/notes/`;
-- writes the config, after checking the embedder with one real request;
-- installs the bilbo plugin in Claude Code, Codex and Antigravity CLI (`agy`),
-  at the binary's own version, for each of them that is on your `PATH`. agy
-  copies the plugin from a folder and cannot fetch one, so it gets the plugin
-  from a package that carries the folder, as the Nix package does, or from
-  `--plugin-source <folder>`; otherwise its step is `skipped`;
-- trusts the plugin's hooks in Codex, which runs a plugin hook only once it is
-  trusted: setup asks `codex app-server` to record the trust, so no review step
-  is left, and a release that changes the hook is trusted again on the next run;
-- installs a timer that runs `bilbo index` every 15 minutes (a launchd agent on
-  macOS, a systemd user timer on Linux), when an embedder is configured, and
-  appends its output to `index.log` under bilbo's state folder, each line
-  starting with the time;
-- installs a login service that runs `bilbo watch`, which records [note
-  history](Note-history) and [syncs](Sync-notes-between-devices) the scopes that sync;
-- checks each syncing scope's folder, and in the wizard can turn sync on.
+`bilbo setup` makes a machine ready for bilbo. Run it again at any time, and after every new bilbo: a step that is as it should be is `kept`.
 
-With the local embedder ([Embedders](Search-by-meaning-with-an-embedder#run-the-local-embedder)),
-setup also downloads a model and installs a login service that runs it. Their
-steps, `model` and `server`, are always in the report, as `skipped` without it.
+It has seven steps, in this order:
 
-Run it again at any time. With the same inputs every step that did something is
-`kept`. It exits 1 when any step failed, and a failed step does not stop the
-ones after it. The report is one line per step, as the tutorial shows; in a
-terminal it is a marked step list with a summary line.
+- `notes`: the notes folder your agents write in, there and followed as Markdown.
+- `claude`: the plugin in Claude Code.
+- `codex`: the plugin in Codex.
+- `codex-hooks`: Codex's trust of the plugin's hooks.
+- `agy`: the plugin in Antigravity.
+- `refresh-timer`: a timer that runs `bilbo refresh` every `setup.refresh.every`, 10 minutes by default.
+- `derive-timer`: a timer that runs `bilbo derive` every `setup.derive.every`, 30 minutes by default. Its runs send nothing while AI notes are off.
 
-## Run the wizard in a terminal
+A tool whose program setup does not find under its default name is `skipped`, as is a tool you switched off. On a Linux with no `systemctl`, or whose user manager is offline, the two timers are `skipped`.
 
-With stdin and stderr on a terminal and no flags, `bilbo setup` runs a wizard.
-It offers no embedder (keyword search only), a local embedder run by bilbo,
-Ollama found on `localhost:11434`, OpenAI, or another OpenAI-compatible URL. For
-a key, it takes the name of an environment variable, a key file, or a pasted key
-with hidden input, saved to `<config folder>/token` with mode 0600. On a rerun
-it shows the current values as defaults, and afterwards it offers to run the
-first `bilbo index`. `--interactive` forces the wizard.
+Each tool is changed through its own commands and never by writing its files.
 
-## Run setup from a script or an agent
+## Answer the questions
 
-Without a terminal, with `--yes`, or when a flag answers a question, setup asks
-nothing and a missing answer takes its default:
+Run by a person at a terminal, setup shows screens, each only when it is due. A plain run shows a screen only while what it would set is undecided.
 
-```sh
-bilbo setup --yes \
-  --embedder-url http://localhost:11434 \
-  --embedder-model nomic-embed-text
+This is an example from bilbo's tests: Claude Code and Antigravity are checked, and Codex is not.
+
+```text
+┌  bilbo setup
+│
+◇  Which tools should bilbo work with?
+│  Claude Code, Antigravity
+│
+●  Your agents can search Markdown notes you already keep, such as an Obsidian
+│  vault. bilbo reads the folders you choose and never writes there.
+│
+◇  Search your own notes too?
+│  Yes
+│
+▲  Setup skipped ~/Documents/vault.
+│  macOS can block background access to folders in ~/Documents.
+│
+◇  Which folders should bilbo search?
+│  ~/vault, ~/Field Notes
+│
+●  An AI model can read your finished sessions and write notes about them for
+│  later sessions. If you say yes, bilbo sends the text of all your finished
+│  Claude Code and Antigravity sessions to Anthropic or OpenAI, with the account
+│  you pick next.
+│
+◇  Should a model write notes about your sessions?
+│  Yes
+│
+◇  Which account should bilbo use for the model?
+│  Your Claude Code login (uses your Claude plan)
+│
+●  bilbo will use claude-sonnet-5-5.
+│
+◇  Setup will ────────────────────────────────────────────────────────────────╮
+│                                                                             │
+│  Add bilbo to Claude Code and Antigravity                                   │
+│  Keep a copy of your Claude Code and Antigravity sessions on this machine   │
+│  Search your notes in ~/vault and ~/Field Notes, and never change them      │
+│  Save the notes your agents write in ~/.local/share/bilbo/notes             │
+│  Send text from your finished Claude Code and Antigravity sessions to       │
+│    Anthropic for AI notes                                                   │
+│  Use claude-sonnet-5-5 with your Claude Code login                          │
+│  Check every 10 minutes for new sessions and changes in your notes folders  │
+│  Check every 30 minutes for finished Claude Code and Antigravity sessions   │
+│    that still need notes                                                    │
+│                                                                             │
+├─────────────────────────────────────────────────────────────────────────────╯
+│
+◇  Apply these changes?
+│  Yes
+│
+◆  Saved your settings in ~/.config/bilbo/config.toml
+│
+└  Done. Start a new session in Claude Code and Antigravity to use bilbo.
 ```
 
-To try setup without installing anything, add `--no-plugin --no-timer
---no-watch`.
+The box `Setup will` lists what setup will do. Setup saves and installs nothing until you answer Yes at `Apply these changes?`.
 
-### Options
+Ctrl-C cancels. Esc cancels too, except while you are typing a folder path, when it clears the path. A cancel leaves everything as it was and exits 1.
 
-| Option | Meaning |
-| --- | --- |
-| `--embedder-url <url>`, `--embedder-model <name>` | The embedder. They go together. |
-| `--embedder-local` | Run the [local embedder](Search-by-meaning-with-an-embedder#run-the-local-embedder). |
-| `--embedder-port <n>` | The local embedder's port on `127.0.0.1`, default 8737. |
-| `--llama-server <path>` | The `llama-server` to run, instead of the one on `PATH`. |
-| `--embedder-token-env <var>`, `--embedder-token-file <path>` | Where the key lives. Pick one. No option takes the key itself. |
-| `--embedder-query-prefix <text>` | Text put before each query. |
-| `--no-plugin` | Skip the agent plugin. |
-| `--claude <path>`, `--codex <path>`, `--agy <path>` | Use this executable instead of looking one up on `PATH`. |
-| `--plugin-source <folder\|owner/repo#ref>` | Install the plugin from here instead of the default source. |
-| `--no-timer` | Skip the index timer. |
-| `--index-every <minutes>` | Timer interval, 1 to 1440. |
-| `--no-watch` | Skip the history watcher, and remove it when installed. |
+A Yes to the model's question can send text to a provider: "A Yes to the model that you apply and that turns sending on lets bilbo send text from all the finished sessions it keeps to the provider you choose for AI notes, those of a tool you uncheck later and those kept by hand among them." [AI notes](AI-notes) says what is sent.
 
-`--yes`, `--interactive` and `--remove` are covered above and in
-[Install](Install#remove-bilbo). `--interactive` with `--yes` or with an
-answer flag is a usage error, and so is `--interactive` without a terminal.
+[The screens](Commands#the-screens) lists the keys and says when each screen shows.
 
-The index timer cannot read a key from a variable; see [Keep the
-key](Search-by-meaning-with-an-embedder#keep-the-key).
+## Choose the folders to search
 
-## Watch service
+A Yes to `Search your own notes too?` lists the folders setup finds: the vaults Obsidian lists, which are offered whatever `setup.suggest` holds, then the folders of that key, `~/notes` and `~/Notes` by default, when they are there.
 
-Unless `--no-watch` is given or the wizard's answer declines it, setup installs
-a login service that runs `bilbo watch`, restarts it when it exits and appends
-its output to `watch.log` under bilbo's state folder: the launchd agent
-`io.github.delucca.bilbo.watch` on macOS, the systemd user service
-`bilbo-watch.service` on Linux. It needs no embedder and no network, and a key
-in an environment variable does not fail it. Each line of `watch.log` starts
-with the time, as `2026-10-07T01:02:03-03:00 bilbo: watching ...`.
+On a plain run each folder is checked. Under `--ask`, a folder found that you do not follow yet is unchecked. The last row adds a folder you type, and Tab completes the path.
 
-The step is the `watch` line of the report, after `timer`. In the wizard it is
-one question, "Record note history in the background?", defaulting to yes.
+Each checked folder is followed as Markdown. Adding a folder only makes it a Markdown follow.
 
-## Turn on sync in setup
+Under `--ask`, unchecking a folder takes out its `markdown` follow, and a No to `Search your own notes too?` takes out those of every folder of yours, so those follows no longer keep what the folders gain.
 
-The `sync` line of the report, after `watch`, checks each scope whose `sync` is
-a URL: that this device has a key, that the watcher is wanted and that the
-transport answers (a folder exists and is writable, a [relay](Run-a-relay) URL
-answers as a bilbo relay). It reports:
+The folder your agents write in is another one, `setup.notes`: the folder `--notes`, a variable or the config file names, else its default, bilbo's own notes folder.
 
-- `ok: personal through file:///Users/me/Dropbox/bilbo (42 notes)`
-- `failed: sync needs the watcher; drop --no-watch`
-- `failed: <url> is not reachable: <reason>`
-- `failed: <url> is not a bilbo relay`
-- `skipped: no device key; run bilbo device init in a terminal`
-- `skipped: no scope syncs`
+On macOS a folder in a place a timer's run cannot read is not listed, and setup says so. To follow a folder later, see [Choose what bilbo keeps](Choose-what-bilbo-keeps#follow-a-folder).
 
-It writes nothing.
+## Give it an API key
 
-In the wizard, after the watcher's question, one more asks whether to sync notes
-between devices. On yes it asks for the scope and where to sync: a folder
-(absolute or starting with `~/`, its parent existing) or a relay URL. Then, when
-the device has no key, it asks whether you already have a recovery phrase: yes
-runs `bilbo device recover`, no runs `bilbo device init`, with the same terminal
-rules as [the recovery phrase](Devices-and-the-owner#commands-that-need-a-terminal).
-Nothing is written until you confirm the summary. It then writes
-`scope.<name>.sync`, creates the folder's last component when missing and writes
-the keys. Against a config that a module manages, the wizard only shows the
-syncing scopes.
+Setup asks for a key only after a Yes to the model's question and the choice of an API key's account. [AI notes](AI-notes) says what that Yes means.
+
+Setup keeps the key in the macOS keychain through `security`, in your login keyring through `secret-tool` on Linux, and where it does not find that program, in a file only you can read in the state folder.
+
+The config file holds no key: setup writes the command that prints it. [The API key](Commands#the-api-key) has the rest.
+
+## Run it with nobody at the terminal
+
+Setup shows its screens only when standard input and standard error are the same terminal, `TERM` is set and is neither empty nor `dumb`, and no agent runs bilbo. Anywhere else, from a script, a pipe or an agent, it asks nothing and runs from the config file, the variables, the flags and the defaults.
+
+Five flags help there: `--claude`, `--codex` and `--agy` name a tool's program, `--notes` names the notes folder and `--plugin` names the folder that holds the plugin.
+
+It prints seven rows, the fields apart by tabs. This is an example from bilbo's tests of the rows of a first run on a machine with the three tools:
+
+```text
+notes	installed	made /home/me/.local/share/bilbo/notes and followed it in /home/me/.config/bilbo/config.toml, after the default follows it would replace
+claude	installed	bilbo@bilbo from /home/me/.local/state/bilbo/plugin/claude/6c296ac01b6fcd16
+codex	installed	bilbo@bilbo from /home/me/.local/state/bilbo/plugin/codex/6c296ac01b6fcd16
+codex-hooks	installed	Codex trusts 2 hooks of bilbo@bilbo
+agy	installed	bilbo from /home/me/.local/state/bilbo/plugin/agy/6c296ac01b6fcd16
+refresh-timer	installed	every 10m, log /home/me/.local/state/bilbo/timer/refresh.log
+derive-timer	installed	every 30m, log /home/me/.local/state/bilbo/timer/derive.log; derive.enabled is false in the config and the unit
+```
+
+The second field is `installed`, `updated`, `kept`, `skipped` or `failed`. Setup exits 1 when a step or a row failed.
+
+## Read the report
+
+After the screens, a person reads a sentence a step and a tally. This is an example from bilbo's tests of what the report looks like in a run where only Claude Code was found and an API key was given:
+
+```text
+◆  Agents' notes       Created ~/notes
+◆  Claude Code         Added bilbo
+○  Codex               Not found on this machine
+○  Codex permissions   Left out with Codex
+○  Antigravity         Not found on this machine
+◆  Sessions and notes  Scheduled a check every 10 minutes
+◆  API key             Saved in your macOS keychain
+◆  AI notes            Runs every 30 minutes
+
+◆  Setup done: 5 set up, 3 left out
+   To change an answer later, run bilbo setup --ask
+```
+
+When a step failed, the tally says how many and what to run. No step stops the next, but `codex-hooks`, which runs only when the `codex` step ended `installed`, `updated` or `kept`.
+
+A step that fails part way puts nothing back. The next `bilbo setup` looks and goes on from what it finds.
+
+## Change an answer later
+
+`bilbo setup --ask` shows each screen that applies, starting from what is set now. Under `--ask`, a Yes to the model that you leave as it was adds `session` to `derive.all` when the save carries the model's answers, and unchecking a tool there does not stop the sessions bilbo already keeps of it from being sent. To change one key, run `bilbo config set <key> <value>`.
+
+## The timers
+
+On macOS setup writes a launchd agent for each timer. On Linux it writes a systemd user timer for each.
+
+A unit runs this bilbo by its own path and carries the folders setup saw and a `PATH`. It carries no other variable: set every other key in the config file.
+
+Each run appends what it prints to `refresh.log` or `derive.log` in the folder `setup.timer.logs` names, by default the folder `timer` of the state folder.
+
+A unit file that differs from what setup would write is written again, "whoever changed it: put lines of your own in a systemd drop-in, which setup never reads."
+
+The intervals are `setup.refresh.every` and `setup.derive.every`, and the next `bilbo setup` writes a changed one into the unit. [The timers](Commands#the-timers) says what a unit holds.
+
+## Remove it
+
+`bilbo setup --remove` takes out the plugin, the timers and the API key setup keeps, by name. [Remove bilbo](Install#remove-bilbo) shows its rows.
 
 ## See also
 
-- [Install](Install) for the home-manager module and for removing bilbo.
-- [Embedders](Search-by-meaning-with-an-embedder)
-- [Troubleshooting](Troubleshooting) for `failed` lines.
+- [Install](Install)
+- [AI notes](AI-notes)
+- [What your agent does with bilbo](What-your-agent-does-with-bilbo)
+- [Troubleshooting](Troubleshooting)

@@ -1,109 +1,63 @@
 # Concepts
 
-This page explains the moving parts of bilbo and how they fit together, so the
-guides make sense. Each part links to the guide that shows how to use it.
+This page names the words bilbo uses and shows how its parts fit, so the guides make sense. Each part links the guide that uses it.
 
-bilbo is durable memory for coding agents: notes an agent writes in one session
-and finds again in the next, and a library of sources it can cite. Agents are
-the main readers and writers of the store; you install and configure it, and can
-read, edit and grep the files yourself.
+In the diagram, your agent reaches `bilbo` through the plugin. The follows and the timer feed it. The provider is reached by `bilbo derive`, when AI notes are on.
 
 ```mermaid
 flowchart LR
-  agent["Agent (Claude Code, Codex)"] -->|skills and hooks| plugin
-  plugin["Plugin"] --> cli["bilbo CLI"]
-  cli --> store[("Store: notes/ and library/")]
-  store --> index["Index (keyword and vector)"]
-  embedder["Embedder"] --> index
-  watcher["Watcher: bilbo watch"] --> history["History"]
-  store --> watcher
-  watcher <-->|encrypted| transport["Transport: folder or relay"]
+  agent[Agent] --> plugin[Plugin: hook and skills]
+  plugin --> cli[bilbo CLI]
+  follows[Follows: sessions and notes folders] --> cli
+  timer[Refresh timer] --> cli
+  cli --> store[Store]
+  cli --> index[Index]
+  cli -.->|optional| provider[Provider behind derive]
 ```
 
 ## Store
 
-The store is where notes and sources live: plain Markdown files with YAML
-frontmatter, in `<root>/notes/` and `<root>/library/`. Where the root is:
-[Folders](Configuration#folders). You can read, edit, grep and
-version the files like any others. `bilbo check` lints the whole store and
-changes nothing.
+The store root holds the sealed segments. New records go to `open.seg` in the state folder until a run seals it into a segment. The cache folder holds the catalog and the search index, which bilbo can make again from the store. The reference says: "Nothing is ever taken out of the store: an entry outlives its file". See [Folders](Configuration#folders).
 
-See [Files](Files-and-formats).
+## Entry, record and generation
 
-## Note and kind
+An entry is what bilbo keeps of one file, page or note, as a sequence of records, numbered from 1 for each generation. A Markdown file's records are its lines, and a session's are its complete lines. A file whose earlier text changed gets a new generation, and the older one stays readable. [Outcomes](Commands#outcomes) says when a file gets one.
 
-A note is an authored Markdown file on one topic, named `<kind>-<topic>.md`. The
-kind is its type: one of `plan`, `spec`, `design`, `decision`, `gotcha`,
-`research`, `review`, `report` or `reference`. A topic has at most one note,
-whatever its kind.
+## Kind
 
-See [Files](Files-and-formats#note-format) and [Agents](What-your-agent-does-with-bilbo).
+A kind says which files bilbo claims and how they split into records. The kinds are `markdown`, `session` and `note`. `bilbo recall <query> --kind note` prints the notes alone. [Detection](Commands#detection) says how bilbo picks a kind.
 
-## Index and embedder
+## Follow
 
-The index is a search index, keyword and vector, derived from the store: `bilbo
-recall` reads it, and `bilbo index` rebuilds the vector part. The embedder is
-the external service that turns text into vectors. Without one, bilbo is
-keyword-only. A timer keeps the index current.
+A follow is a folder or a file bilbo keeps up with, and the kind that runs there. `bilbo refresh` keeps the follows, and the timer that setup installs runs it. While the config file declares no `follow`, bilbo keeps the default follows: the sessions folders of Claude Code, Codex and AGY. [Choose what bilbo keeps](Choose-what-bilbo-keeps) says how to follow a folder.
 
-See [Embedders](Search-by-meaning-with-an-embedder).
+## Label and ref
+
+An entry is found again by its capture label, `file:<path>` for a file. A ref is what `bilbo read` takes: an id, its last 10 characters as a hit prints it, or a session's own id, with or without a locator such as `#r3-7`. A note kept with no file has the capture label `note:<id>`. [The ref](Commands#the-ref) says how `bilbo read` takes one.
+
+## Index
+
+The catalog and the search index live in the cache folder and "hold nothing the store does not". A run that keeps something also brings the index up to date in the same run. `bilbo reindex` makes both again. See [The index](Commands#the-index).
+
+## Note
+
+Three things carry the word. A note can be a Markdown file in the notes folder, which the `note` skill writes and you can edit. It can be a note with no file, kept with `bilbo remember -`. And it can be a note a model wrote about an entry. `recall` prints the last two after the chunks. See [A note with no file](Commands#a-note-with-no-file).
+
+## Tag
+
+A tag is a label somebody declared for an entry: a person, an agent that passes it, or `bilbo derive` from a model's answer when you turn that on. See [Choose what bilbo keeps](Choose-what-bilbo-keeps#tag-what-you-keep). `--in tag:<name>` searches by it.
 
 ## Digest
 
-The digest is the short list of relevant notes that a hook injects into a
-prompt, so the agent starts with what an earlier session already worked out.
-
-See [The digest](What-your-agent-does-with-bilbo#the-digest).
+The digest is the lists `bilbo digest` can print for a session's first prompt. A prompt hook runs it. [What your agent does with bilbo](What-your-agent-does-with-bilbo#the-first-prompt-of-a-session) says how it reaches the agent.
 
 ## Library
 
-A source is fetched text kept verbatim. A corpus is a folder of sources on one
-subject, with its guide. The library is the set of sources. A citation is a
-reference from an answer to a passage in a note or a source, and `bilbo cite`
-checks it, so the coverage an agent reports is counted by bilbo.
+The library is a shelf of sources kept for citing. See [The library](The-library).
 
-See [Library](The-library) and [Citations](The-library#citations).
+## Plugin and timers
 
-## History
-
-The watcher records each version of a note as an agent or an editor changes it,
-so a careless rewrite is one `bilbo restore` away from undone.
-
-See [History](Note-history).
-
-## Scope
-
-A scope is a named part of your notes, declared per device in the config. A
-scope decides which notes sync, which embedder may see them and, through its
-`paths`, which scope a note created under a folder gets.
-
-See [Scopes](Scopes).
-
-## Device, owner and manifest
-
-A device is one machine's copy of bilbo, with its own key. The owner is you: one
-identity that every device of yours shares. The manifest is the signed record of
-which devices may read a syncing scope.
-
-See [Devices](Devices-and-the-owner) and [Security](Security).
-
-## Sync, transport and relay
-
-Notes in a scope sync between one owner's devices, end-to-end encrypted. The
-transport is where a scope syncs: a `file://` folder or a relay. The relay is
-the `bilbo relay` server, a transport over `https://` that you run on a machine
-you control.
-
-See [Sync](Sync-notes-between-devices) and [Relay](Run-a-relay).
-
-## Plugin
-
-The plugin gives Claude Code, Codex and Antigravity CLI (`agy`) four skills
-(`note`, `recall`, `reference`, `ingest`) and the digest hook, and Claude Code
-and Codex a compaction hook. `bilbo setup`
-installs it, along with the index timer and the watcher service.
-
-See [Agents](What-your-agent-does-with-bilbo) and [Set up](Set-up-bilbo).
+`bilbo setup` sees to the plugin in your tools and to two timers, one that runs `bilbo refresh` and one that runs `bilbo derive`. See [Set up bilbo](Set-up-bilbo).
 
 ## See also
 
